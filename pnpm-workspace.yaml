@@ -26,3 +26,6 @@ overrides:
   # @prisma/dev 0.24.x (dev only, through the prisma CLI) pins foreground-child 3.3.1, which depends on
   # cross-spawn ^7.0.6 (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0).
   'foreground-child>cross-spawn': 7.1.2
+  # @nestjs/cli 12.0.15 (dev only) pins minimatch 11.0.9 (CVE-2026-141514, GHSA-3924-r96c-gp9w,
+  # fixed in 11.0.10). Remove once @nestjs/cli depends on minimatch >= 11.0.10.
+  '@nestjs/cli>minimatch': 11.0.12
