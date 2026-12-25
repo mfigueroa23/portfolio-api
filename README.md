@@ -7,7 +7,7 @@ Built with [NestJS](https://nestjs.com) 12, TypeScript, PostgreSQL through [Pris
 
 ### Requirements
 - Node.js 26
-- pnpm 12.6.0
+- pnpm 12.30.1
 - PostgreSQL
 
 ### Clone and install

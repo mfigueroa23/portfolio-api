@@ -29,3 +29,6 @@ overrides:
   # @nestjs/cli 12.0.15 (dev only) pins minimatch 11.0.9 (CVE-2026-141514, GHSA-3924-r96c-gp9w,
   # fixed in 11.0.10). Remove once @nestjs/cli depends on minimatch >= 11.0.10.
   '@nestjs/cli>minimatch': 11.0.12
+  # prisma 7.10.1 (dev only, the CLI) pins mysql2 3.24.4 (CVE-2026-139877, GHSA-f763-mv98-7rv9,
+  # fixed in 3.25.0). Remove once prisma depends on mysql2 >= 3.25.0.
+  'prisma>mysql2': 3.27.0
