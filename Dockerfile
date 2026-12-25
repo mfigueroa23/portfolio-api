@@ -1,7 +1,7 @@
 # dist/ is compiled outside the image (`pnpm build`, the release's build job); the image only
 # installs the production dependencies.
 FROM node:26-alpine AS deps
-RUN npm install -g pnpm@12.6.0
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 RUN pnpm install --frozen-lockfile --prod
