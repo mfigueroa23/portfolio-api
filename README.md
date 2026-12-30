@@ -1,162 +1,133 @@
 # Portfolio API
-Backend for [marco.figueroa-sanchez.com](https://marco.figueroa-sanchez.com), Marco Figueroa's personal portfolio, consumed by the [web](https://github.com/mfigueroa23/portfolio-web) and the management panel. It serves the site content in English and Spanish (experience, projects, posts, certifications, testimonials and more), renders Markdown, stores uploaded images and PDFs, and handles the contact form and visitor testimonials.
+[![Release](https://github.com/mfigueroa23/portfolio-api/actions/workflows/release.yaml/badge.svg)](https://github.com/mfigueroa23/portfolio-api/actions/workflows/release.yaml)
+[![Security](https://github.com/mfigueroa23/portfolio-api/actions/workflows/security.yaml/badge.svg)](https://github.com/mfigueroa23/portfolio-api/actions/workflows/security.yaml)
+[![Version](https://img.shields.io/github/v/release/mfigueroa23/portfolio-api)](https://github.com/mfigueroa23/portfolio-api/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/mfigueroa23/portfolio-api)](LICENSE)
 
-Built with [NestJS](https://nestjs.com) 12, TypeScript, PostgreSQL through [Prisma](https://www.prisma.io) 7, Vitest and pnpm.
+REST API behind [marco.figueroa-sanchez.com](https://marco.figueroa-sanchez.com), my personal portfolio. It serves the site's content in English and Spanish, and gives its admin panel everything needed to edit that content without a new release.
+
+**[Live site](https://marco.figueroa-sanchez.com)** · **[Web repository](https://github.com/mfigueroa23/portfolio-web)** · **[Panel repository](https://github.com/mfigueroa23/portfolio-panel)** · **[API reference](docs/api.md)**
+
+## Features
+- **Bilingual content**: projects, experience, blog posts, certifications and more, with English as the fallback for untranslated items.
+- **Drafts and publishing** for projects and posts, plus a feed of the latest posts.
+- **Markdown rendering** with syntax highlighting, table of contents, reading time and Mermaid blocks.
+- **File library** for images and PDFs, which reports where each file is used.
+- **Contact form and testimonials**, with email notifications and owner review before a testimonial is published.
+- **Google sign-in** limited to a single owner account.
+
+## Tech stack
+| Area | Technology |
+|---|---|
+| Runtime | Node.js 26, TypeScript |
+| Framework | NestJS 12 |
+| Database | PostgreSQL, Prisma 7 |
+| Testing | Vitest, Supertest |
+| Code quality | oxlint, Prettier, SonarQube Cloud |
+| Delivery | Docker, GitHub Actions, Kubernetes |
+
+## Architecture
+```mermaid
+flowchart LR
+    visitor([Visitor]) --> web[Web<br/>Angular SSR]
+    owner([Owner]) --> panel[Panel<br/>Next.js]
+    web --> api[API<br/>NestJS]
+    panel --> api
+    web --> agent[AI assistant]
+    panel -. sign-in .-> google[Google Identity]
+    api --> db[(PostgreSQL)]
+    api --> brevo[Brevo<br/>email]
+    style api stroke:#20b2a6,stroke-width:3px
+```
+
+Each feature is a NestJS module in `src/app/`, with its controller, service, DTOs and unit tests together. The end-to-end tests are in `test/` and the database schema in `prisma/`.
+
+### Technical decisions
+- **One Markdown renderer.** The API renders the HTML for both the site and the panel preview, so what the owner previews is what visitors see. Raw HTML is never rendered, so a post cannot inject scripts.
+- **Configuration in the database.** Application secrets and allowed CORS origins are read from PostgreSQL each time they are needed, without a cache, so changing them needs no redeploy.
+- **Rate limits that survive restarts.** Sign-in, contact and testimonial requests are counted per IP in PostgreSQL, before their body is parsed, so malformed requests count too.
+- **End-to-end tests without a database.** They run the full application over an in-memory Prisma fake, so they are fast and need no setup.
 
 ## Getting started
+You need Node.js 26, pnpm 12 and PostgreSQL.
 
-### Requirements
-- Node.js 26
-- pnpm 12.30.1
-- PostgreSQL
+1. Clone the repository and install the dependencies:
+   ```bash
+   git clone https://github.com/mfigueroa23/portfolio-api.git
+   cd portfolio-api
+   pnpm install
+   ```
+2. Create a role and a database. The role needs `CREATEDB` only for `prisma migrate dev`:
+   ```sql
+   CREATE ROLE portfolio_api LOGIN CREATEDB PASSWORD '<password>';
+   CREATE DATABASE portfolio_api OWNER portfolio_api;
+   ```
+3. Copy the environment file and set your values:
+   ```bash
+   cp .env.example .env
+   ```
+   | Variable | Description |
+   |---|---|
+   | `DATABASE_URL` | PostgreSQL connection string |
+   | `SHADOW_DATABASE_URL` | Shadow database, only for `prisma migrate dev` |
+   | `PORT` | Optional, `3000` by default |
+4. Apply the migrations and start the server:
+   ```bash
+   pnpm prisma migrate deploy
+   pnpm start:dev
+   ```
+5. Check that it answers:
+   ```bash
+   curl http://localhost:3000
+   # {"status":"ok"}
+   ```
 
-### Clone and install
-```bash
-git clone https://github.com/mfigueroa23/portfolio-api.git
-cd portfolio-api
-pnpm install
-```
-
-### Database
-Create a role and a database (the role needs `CREATEDB` so Prisma can create its shadow database). Any names work; these match the examples:
-```sql
-CREATE ROLE portfolio_api LOGIN CREATEDB PASSWORD '<password>';
-CREATE DATABASE portfolio_api OWNER portfolio_api;
-```
-
-Copy the environment file and set `DATABASE_URL` and `SHADOW_DATABASE_URL`:
-```bash
-cp .env.example .env
-```
-```dotenv
-DATABASE_URL="postgresql://portfolio_api:<password>@localhost:5432/portfolio_api?schema=public"
-SHADOW_DATABASE_URL="postgresql://portfolio_api:<password>@localhost:5432/portfolio_api_shadow?schema=public"
-```
-
-Apply the migrations:
-```bash
-pnpm prisma migrate deploy
-```
-
-Application secrets are not environment variables: they live in the `property` table. Sign-in and content writes need at least the JWT secret:
+### Application settings
+To sign in, send emails or call the API from a browser, add these rows to the database:
 ```sql
 INSERT INTO property (key, value) VALUES ('jwt_secret', '<random secret>');
-```
-| Key | Used for |
-|---|---|
-| `jwt_secret` | Signing the admin tokens |
-| `google_client_id` | Google sign-in of the panel |
-| `admin_google_email` | The only Google account allowed to sign in |
-| `brevo_api_key` | Sending the contact and testimonial emails |
-
-Browsers are only allowed from the origins enabled in the `cors_origin` table, for example the local web:
-```sql
 INSERT INTO cors_origin (origin, enabled) VALUES ('http://localhost:4200', true);
 ```
-
-### Run
-```bash
-pnpm start:dev   # http://localhost:3000
-```
+| `property` key | Used for |
+|---|---|
+| `jwt_secret` | Signing the access tokens |
+| `google_client_id` | Google sign-in |
+| `admin_google_email` | The only Google account allowed to sign in |
+| `brevo_api_key` | Sending the contact and testimonial emails |
 
 ## Commands
 | Command | Description |
 |---|---|
 | `pnpm start:dev` | Run in watch mode |
-| `pnpm start:debug` | Run in watch mode with the debugger |
 | `pnpm build` | Generate the Prisma client and compile to `dist/` |
 | `pnpm start:prod` | Run the compiled build |
-| `pnpm generate` | Generate the Prisma client |
 | `pnpm test` | Unit tests |
 | `pnpm test:e2e` | End-to-end tests |
 | `pnpm test:cov` | Unit tests with coverage |
-| `pnpm lint` | Lint with oxlint (type-aware) |
+| `pnpm lint` | Lint with oxlint |
 | `pnpm format` | Format with Prettier |
-| `pnpm prisma migrate dev --name <name>` | Create and apply a new migration |
-| `pnpm prisma migrate deploy` | Apply pending migrations |
+| `pnpm prisma migrate dev --name <name>` | Create and apply a migration |
 
-### Docker
-The image copies a compiled `dist/`, so build the application first:
+To run it with Docker, build the application first, because the image copies `dist/`:
 ```bash
 pnpm build
 docker build -t portfolio-api .
 docker run --env-file .env -p 3000:3000 portfolio-api
 ```
+Inside the container `localhost` is the container itself, so `DATABASE_URL` must point to a host it can reach.
 
-## Endpoints
-Routes marked with 🔒 require `Authorization: Bearer <accessToken>`. Public reads accept `?lang=en|es`. Errors always have the shape `{ error, fields? }`.
+## Testing and CI/CD
+- **Testing**, on every pull request: lint, format, unit and end-to-end tests, and build.
+- **Security**, on pull requests and daily: CodeQL, SonarQube Cloud, OSV-Scanner, Dependency Review and Docker Scout. Critical and high findings fail the build.
+- **Release**, on every push to `main`: builds the `amd64` and `arm64` image, scans it, tags it with the `package.json` version and deploys it to Kubernetes by digest.
 
-| Method & route | Description |
-|---|---|
-| `GET /` | Health check |
-| `POST /auth/google` | Exchange a Google ID token for an access token |
-| `POST /contact` | Send the contact form |
-| `POST /testimonials` | Submit a testimonial for review |
-| `GET /content/<collection>` | List a collection |
-| `GET /content/<collection>/all` 🔒 | Owner list, including drafts and Spanish fields |
-| `POST /content/<collection>` 🔒 | Create an item |
-| `PUT /content/<collection>/:id` 🔒 | Replace an item |
-| `DELETE /content/<collection>/:id` 🔒 | Delete an item |
-| `GET /content/{projects,posts}/:slug` | A published project or post |
-| `POST /content/{projects,posts}/:id/{publish,unpublish}` 🔒 | Publish or return to draft |
-| `GET /content/posts/feed` | The 20 most recent posts |
-| `GET /content/testimonials/pending-count` 🔒 | Testimonials waiting for review |
-| `POST /content/testimonials/:id/approve` 🔒 | Approve a testimonial |
-| `POST /markdown/render` 🔒 | Render Markdown to HTML |
-| `POST /files?name=<name>` 🔒 | Upload an image or PDF |
-| `GET /files` 🔒 | File library |
-| `GET /files/:id` | Serve a file |
-| `GET /files/:id/references` 🔒 | Items that use a file |
-| `DELETE /files/:id` 🔒 | Delete a file |
-| `GET /resume` | The current resume PDF |
-| `GET /resume/assignments` 🔒 | Resume assigned to each language |
-| `PUT /resume/assignments/:lang` 🔒 | Assign a resume |
-| `DELETE /resume/assignments/:lang` 🔒 | Clear a resume |
+## Security
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
-`<collection>` is one of `experiences`, `projects`, `posts`, `certifications`, `testimonials`, `highlights`, `social-links`, `technologies` and `contact-info`.
+## Author
+**Marco Figueroa**, software engineer and system administrator in Santiago, Chile.
 
-### Examples
-Health check:
-```bash
-curl http://localhost:3000/
-# {"status":"ok"}
-```
-
-Published projects in Spanish:
-```bash
-curl "http://localhost:3000/content/projects?lang=es&limit=5"
-```
-
-Second page of posts with a tag:
-```bash
-curl "http://localhost:3000/content/posts?page=2&tag=nestjs"
-```
-
-Send the contact form:
-```bash
-curl -X POST http://localhost:3000/contact \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Jane","email":"jane@example.com","message":"Hello!"}'
-```
-
-Sign in and create a draft post:
-```bash
-TOKEN=$(curl -s -X POST http://localhost:3000/auth/google \
-  -H "Content-Type: application/json" \
-  -d '{"credential":"<Google ID token>"}' | jq -r .accessToken)
-
-curl -X POST http://localhost:3000/content/posts \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"title":"My first post","slug":"my-first-post"}'
-```
-
-Upload an image:
-```bash
-curl -X POST "http://localhost:3000/files?name=cover.png" \
-  -H "Authorization: Bearer $TOKEN" \
-  --data-binary @cover.png
-```
+[Website](https://marco.figueroa-sanchez.com) · [LinkedIn](https://www.linkedin.com/in/mfigueroa23) · [marco@figueroa-sanchez.com](mailto:marco@figueroa-sanchez.com)
 
 ## License
 [MIT](LICENSE) © 2026 Marco Antonio Figueroa Sanchez
